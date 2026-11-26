@@ -1,10 +1,8 @@
 """Evaluate the combined model (CNN + YAMNet classifier) on the official OpenMIC-2018 test split.
 
-Per-instrument thresholds are chosen on the validation clips (held out from training) to
-maximize F-beta (beta = THRESHOLD_BETA < 1 favors precision, i.e. fewer false detections),
-then applied unchanged to the test clips, so the test scores are unbiased. Only annotated
-(clip, instrument) pairs are scored. The CNN alone and the YAMNet classifier alone are
-reported as well, for comparison.
+Per-instrument thresholds maximize F-beta on the validation clips (beta < 1 favors precision,
+i.e. fewer false detections) and are then applied unchanged to the test clips. Only annotated
+(clip, instrument) pairs are scored. The CNN and the YAMNet classifier alone are reported too.
 """
 import argparse
 import json
@@ -17,7 +15,7 @@ from tqdm import tqdm
 
 import config as C
 from dataset import load_openmic
-from recognizer import Recognizer
+from predict import Recognizer
 
 GRID = np.round(np.arange(0.02, 0.96, 0.02), 2)
 
@@ -48,9 +46,9 @@ def clip_scores(rec, keys, audio, desc):
         for prepared in tqdm(ex.map(lambda k: rec.prepare(audio[k]), keys), total=len(keys), desc=desc):
             Pc, Py, _, _ = rec.component_scores(prepared)
             Sc.append(Pc.mean(0))
-            Sy.append(Py.mean(0) if Py is not None else Pc.mean(0) * np.nan)
-    Sy = np.array(Sy)
-    return np.array(Sc), (None if np.isnan(Sy).all() else Sy)
+            if Py is not None:
+                Sy.append(Py.mean(0))
+    return np.array(Sc), (np.array(Sy) if Sy else None)
 
 
 def load_or_compute(rec, val_keys, test_keys, audio, args):

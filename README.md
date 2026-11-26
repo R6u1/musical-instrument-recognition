@@ -1,6 +1,6 @@
 # Musical Instrument Recognizer
 
-Identifies which instruments play in an audio file (wav, mp3, flac, ogg). It combines two TensorFlow models trained on the [OpenMIC-2018](https://zenodo.org/records/1432913) dataset:
+This program identifies which instruments play in an audio file (wav, mp3, flac, ogg). It combines two TensorFlow models trained on the [OpenMIC-2018](https://zenodo.org/records/1432913) dataset:
 
 - a convolutional neural network (CNN) on log-Mel spectrograms computed with `tf.signal`;
 - a small classifier on embeddings from [YAMNet](https://github.com/tensorflow/models/tree/master/research/audioset/yamnet), an audio model pretrained by Google on AudioSet (about 2 million sound clips).
@@ -10,8 +10,8 @@ It recognizes 20 instruments: accordion, banjo, bass, cello, clarinet, cymbals, 
 ## How it works
 
 1. The song is split into 10-second blocks.
-2. **CNN:** each 3-second window becomes a log-Mel spectrogram (96 frequency bands), and the CNN gives it one probability per instrument. The probabilities are averaged per block.
-3. **YAMNet:** the audio is resampled to 16 kHz. YAMNet turns every 0.96 s frame into a 1024-value embedding. A classifier scores each frame of the block and, for each instrument, learns attention weights that decide which frames matter, so an instrument heard only in part of the block still counts. Three such classifiers, trained with different random seeds, are averaged.
+2. The CNN turns each 3-second window into a log-Mel spectrogram (96 frequency bands) and gives it one probability per instrument. These probabilities are averaged per block.
+3. For the second model, the audio is resampled to 16 kHz and YAMNet turns every 0.96 s frame into a 1024-value embedding. A classifier scores each frame of the block and, for each instrument, learns attention weights that decide which frames matter, so an instrument heard only in part of the block still counts. Three such classifiers, trained with different random seeds, are averaged.
 4. The two scores are averaged. An instrument is reported when its score passes its own threshold in at least 20% of the blocks.
 
 Several instruments can be detected at once. OpenMIC clips are labeled for only some of the 20 instruments, so the training loss ignores the missing labels. The YAMNet classifier learns from the annotators' agreement (0 to 1) instead of yes/no labels.
@@ -32,7 +32,7 @@ If PowerShell blocks `Activate.ps1`, first run `Set-ExecutionPolicy -Scope Proce
 
 ## Usage
 
-The trained models are included in `models/`, so you can run it right away:
+The trained models are included in `models/`, so you can recognize instruments right away:
 
 ```powershell
 py predict.py "C:\Music\song.mp3" --plot
@@ -51,14 +51,13 @@ The output lists each instrument and the share of 10-second blocks it was detect
 
 ```powershell
 py download_openmic.py   # downloads OpenMIC-2018 (2.6 GB) into data\
-py train.py              # trains the CNN (about 4.5 hours on a 12-thread CPU)
-py train_yamnet.py       # trains the YAMNet classifier (about 15 minutes)
+py train.py              # trains the CNN (about 4.5 hours on a 12-thread CPU), then the YAMNet classifier (about 15 minutes)
 py evaluate.py           # chooses the thresholds and scores the test split
 ```
 
-The outputs go to `models\`. YAMNet (18 MB) is downloaded automatically the first time if `models\yamnet\` is missing.
+The outputs go to `models\`. `py train.py --only yamnet` retrains just the YAMNet classifier. YAMNet (18 MB) is downloaded automatically the first time if `models\yamnet\` is missing.
 
-To check that the code runs without the dataset, use `py make_synthetic_data.py`, then the commands above with `--data_dir data\synthetic` and `--out_dir models_demo` (or `--model_dir models_demo` for `evaluate.py`).
+To check that the code runs without the dataset, use `py make_synthetic_data.py`, then `py train.py --data_dir data\synthetic --out_dir models_demo --epochs 3` and `py evaluate.py --data_dir data\synthetic --model_dir models_demo`.
 
 ## Results
 
@@ -68,7 +67,7 @@ On the OpenMIC-2018 test split (5,085 clips):
 |---|---|---|---|---|---|
 | CNN only | 0.73 | 0.74 | 0.80 | 0.77 | 0.86 |
 | YAMNet classifier only | 0.75 | 0.82 | 0.78 | 0.80 | 0.91 |
-| **Combined** | **0.76** | **0.81** | **0.81** | **0.81** | **0.91** |
+| Combined (used by `predict.py`) | 0.76 | 0.81 | 0.81 | 0.81 | 0.91 |
 
 F1 per instrument (combined model):
 
@@ -97,6 +96,6 @@ The OpenMIC-2018 dataset is made available by Spotify AB under the [Creative Com
 YAMNet is part of the [tensorflow/models](https://github.com/tensorflow/models) repository (Google LLC), licensed under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0). A copy of the model is in `models\yamnet\`.
 
 - E. J. Humphrey, S. Durand, B. McFee, "OpenMIC-2018: An Open Dataset for Multiple Instrument Recognition", in *Proceedings of the 19th International Society for Music Information Retrieval Conference (ISMIR)*, 2018. [PDF](https://brianmcfee.net/papers/ismir2018_openmic.pdf)
-- J. F. Gemmeke, D. P. W. Ellis, D. Freedman et al., "Audio Set: An Ontology and Human-Labeled Dataset for Audio Events", in *2017 IEEE International Conference on Acoustics, Speech and Signal Processing (ICASSP)*, pp. 776–780, 2017. DOI [10.1109/ICASSP.2017.7952261](https://doi.org/10.1109/ICASSP.2017.7952261)
+- J. F. Gemmeke, D. P. W. Ellis, D. Freedman et al., "Audio Set: An Ontology and Human-Labeled Dataset for Audio Events", in *2017 IEEE International Conference on Acoustics, Speech and Signal Processing (ICASSP)*, pp. 776-780, 2017. DOI [10.1109/ICASSP.2017.7952261](https://doi.org/10.1109/ICASSP.2017.7952261)
 - A. G. Howard, M. Zhu, B. Chen et al., "MobileNets: Efficient Convolutional Neural Networks for Mobile Vision Applications", [arXiv:1704.04861](https://arxiv.org/abs/1704.04861), 2017. (YAMNet's architecture)
-- Y. Han, J. Kim, K. Lee, "Deep Convolutional Neural Networks for Predominant Instrument Recognition in Polyphonic Music", *IEEE/ACM Transactions on Audio, Speech, and Language Processing*, vol. 25, no. 1, pp. 208–221, 2017. DOI [10.1109/TASLP.2016.2632307](https://doi.org/10.1109/TASLP.2016.2632307), [arXiv:1605.09507](https://arxiv.org/abs/1605.09507)
+- Y. Han, J. Kim, K. Lee, "Deep Convolutional Neural Networks for Predominant Instrument Recognition in Polyphonic Music", *IEEE/ACM Transactions on Audio, Speech, and Language Processing*, vol. 25, no. 1, pp. 208-221, 2017. DOI [10.1109/TASLP.2016.2632307](https://doi.org/10.1109/TASLP.2016.2632307), [arXiv:1605.09507](https://arxiv.org/abs/1605.09507)

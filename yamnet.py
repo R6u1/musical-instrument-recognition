@@ -1,10 +1,8 @@
 """YAMNet embeddings and the attention classifier trained on top of them.
 
-YAMNet (Google, Apache 2.0) is a MobileNet CNN pretrained on AudioSet (about 2 million
-YouTube clips, 521 sound classes). For every 0.96 s frame (0.48 s hop) of 16 kHz audio it
-returns a 1024-dimensional embedding. A 10 s block has up to 21 frames. The classifier
-scores every frame and, separately for each instrument, learns attention weights that
-decide which frames matter, so an instrument heard only in part of the block still counts.
+YAMNet (Google, Apache 2.0) is pretrained on AudioSet and returns a 1024-value embedding for
+every 0.96 s frame (0.48 s hop) of 16 kHz audio, so a 10 s block has up to 21 frames. The
+classifier scores each frame and learns, per instrument, which frames of the block matter.
 """
 import os
 import tarfile
@@ -16,9 +14,9 @@ import tensorflow as tf
 from keras import layers, ops
 
 import config as C
-from model import MaskedAUC, masked_bce
+from dataset import MaskedAUC, masked_bce
 
-MAX_FRAMES = 21  # frames in a 10 s block (10 / 0.48, rounded up)
+MAX_FRAMES = 21
 
 
 def load_yamnet(path=C.YAMNET_DIR):
@@ -40,7 +38,8 @@ def to_yamnet_rate(y, sr=C.SR):
     return librosa.resample(y, orig_sr=sr, target_sr=C.YAMNET_SR).astype(np.float32)
 
 
-def frame_embeddings(yamnet, wave16k):
+def embed(yamnet, wave16k):
+    """16 kHz waveform -> frame embeddings (n_frames, 1024)."""
     return yamnet(wave16k)[1].numpy()
 
 
@@ -61,32 +60,31 @@ def pad_frames(blocks, dtype=np.float32):
     return [X, M]
 
 
-def build_head(frame_mean, frame_var, n_classes, hidden=256, name="yamnet_attention"):
+def build_head(frame_mean, frame_var, n_classes, name="yamnet_attention"):
     """Per-frame classifier + per-instrument attention over the frames of a block."""
     frames = keras.Input((MAX_FRAMES, 1024), name="frames")
     mask = keras.Input((MAX_FRAMES,), name="mask")
     x = layers.Normalization(mean=frame_mean, variance=frame_var)(frames)
     x = layers.Dropout(0.2)(x)
-    x = layers.Dense(hidden, activation="relu")(x)
+    x = layers.Dense(256, activation="relu")(x)
     x = layers.Dropout(0.5)(x)
     frame_probs = layers.Dense(n_classes, activation="sigmoid", name="frame_probs")(x)
     logits = layers.Dense(n_classes, name="attention")(x)
-    logits = logits + (ops.expand_dims(mask, -1) - 1.0) * 1e9  # ignore padded frames
-    weights = ops.softmax(logits, axis=1)
-    out = ops.clip(ops.sum(weights * frame_probs, axis=1), 1e-6, 1 - 1e-6)
-    model = keras.Model([frames, mask], out, name=name)
+    logits = logits + (ops.expand_dims(mask, -1) - 1.0) * 1e9  # padded frames get zero weight
+    out = ops.sum(ops.softmax(logits, axis=1) * frame_probs, axis=1)
+    model = keras.Model([frames, mask], ops.clip(out, 1e-6, 1 - 1e-6), name=name)
     model.compile(keras.optimizers.Adam(1e-3), loss=masked_bce,
                   metrics=[MaskedAUC(multi_label=True, num_labels=n_classes, name="auc")])
     return model
 
 
 def average_models(models):
-    """One model whose output is the mean of several trained heads (same inputs)."""
+    """One model whose output is the mean of several trained heads (saved without optimizer state)."""
     frames = keras.Input((MAX_FRAMES, 1024), name="frames")
     mask = keras.Input((MAX_FRAMES,), name="mask")
     outs = []
     for m in models:
-        clone = keras.models.clone_model(m)  # uncompiled copy: no optimizer state in the saved file
+        clone = keras.models.clone_model(m)
         clone.set_weights(m.get_weights())
         outs.append(clone([frames, mask]))
     out = layers.Average()(outs) if len(outs) > 1 else outs[0]

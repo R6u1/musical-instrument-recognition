@@ -1,15 +1,14 @@
+"""OpenMIC-2018 loading, train/validation split, and the masked loss/metric for its partial labels."""
 import csv
 import json
 import os
-from concurrent.futures import ThreadPoolExecutor
 
+import keras
 import numpy as np
 import tensorflow as tf
 from sklearn.model_selection import train_test_split
-from tqdm import tqdm
 
 import config as C
-from features import load_audio, log_mel, normalize, segment
 
 LABELS_CSV = "openmic-2018-aggregated-labels.csv"
 
@@ -33,16 +32,14 @@ def _read_keys(path):
 def load_openmic(data_dir):
     """Return (classes, audio, labels, train_keys, test_keys).
 
-    labels[key] = (y, mask, relevance): y[j] = 1 if instrument j is present, mask[j] = 1 if
-    instrument j was annotated for that clip, relevance[j] = the annotators' agreement (0-1).
-    Most clips are annotated for only a few of the 20 instruments, so unannotated entries must
-    be ignored by the loss and the metrics.
+    labels[key] = (y, mask, relevance): y[j] = 1 if instrument j is present, mask[j] = 1 if it
+    was annotated for that clip, relevance[j] = the annotators' agreement (0-1). Most clips are
+    annotated for only a few of the 20 instruments, so unannotated entries must be ignored.
     """
     root = find_root(data_dir)
     with open(os.path.join(root, "class-map.json"), encoding="utf-8") as f:
         cmap = json.load(f)
     classes = sorted(cmap, key=cmap.get)
-    n = len(classes)
 
     audio = {}
     for dirpath, _, files in os.walk(os.path.join(root, "audio")):
@@ -53,19 +50,15 @@ def load_openmic(data_dir):
     labels = {}
     with open(os.path.join(root, LABELS_CSV), encoding="utf-8") as f:
         for row in csv.DictReader(f):
-            key = row["sample_key"]
-            if key not in labels:
-                labels[key] = tuple(np.zeros(n, np.float32) for _ in range(3))
-            y, m, rel = labels[key]
+            y, m, rel = labels.setdefault(row["sample_key"], tuple(np.zeros(len(classes), np.float32) for _ in range(3)))
             j = cmap[row["instrument"]]
             rel[j] = float(row["relevance"])
             y[j] = float(rel[j] >= C.LABEL_THRESHOLD)
             m[j] = 1.0
 
     parts = os.path.join(root, "partitions")
-    train_keys = [k for k in _read_keys(os.path.join(parts, "split01_train.csv")) if k in audio and k in labels]
-    test_keys = [k for k in _read_keys(os.path.join(parts, "split01_test.csv")) if k in audio and k in labels]
-    return classes, audio, labels, train_keys, test_keys
+    keep = lambda name: [k for k in _read_keys(os.path.join(parts, name)) if k in audio and k in labels]
+    return classes, audio, labels, keep("split01_train.csv"), keep("split01_test.csv")
 
 
 def split_train_val(keys, val_split=C.VAL_SPLIT, seed=C.SEED):
@@ -73,44 +66,19 @@ def split_train_val(keys, val_split=C.VAL_SPLIT, seed=C.SEED):
     return train_test_split(sorted(keys), test_size=val_split, random_state=seed)
 
 
-def _clip_features(path, max_per_file):
-    segs, _ = segment(load_audio(path))
-    if len(segs) > max_per_file:
-        idx = np.unique(np.linspace(0, len(segs) - 1, max_per_file).astype(int))
-        segs = segs[idx]
-    return log_mel(segs).astype(np.float16)
+@keras.saving.register_keras_serializable(package="instruments")
+def masked_bce(target, pred):
+    """Binary cross-entropy over annotated entries only. target = [labels | mask]."""
+    n = tf.shape(pred)[-1]
+    y, mask = target[:, :n], target[:, n:]
+    bce = keras.ops.binary_crossentropy(y, pred)
+    return tf.reduce_sum(bce * mask) / tf.maximum(tf.reduce_sum(mask), 1.0)
 
 
-def build_arrays(keys, audio, labels, max_per_file=C.MAX_SEGMENTS_PER_FILE, workers=8):
-    """Log-Mel windows (float16, to save memory) with the clip's labels and mask repeated per window."""
-    xs, ys, ms = [], [], []
+@keras.saving.register_keras_serializable(package="instruments")
+class MaskedAUC(keras.metrics.AUC):
+    """ROC AUC per instrument (averaged), counting only annotated entries."""
 
-    def work(key):
-        try:
-            return key, _clip_features(audio[key], max_per_file)
-        except Exception as e:
-            print(f"[warning] skipping {audio[key]}: {e}")
-            return key, None
-
-    with ThreadPoolExecutor(workers) as ex:
-        for key, x in tqdm(ex.map(work, keys), total=len(keys), desc="Extracting features"):
-            if x is None:
-                continue
-            y, m, _ = labels[key]
-            xs.append(x)
-            ys.append(np.repeat(y[None], len(x), 0))
-            ms.append(np.repeat(m[None], len(x), 0))
-    return np.concatenate(xs), np.concatenate(ys), np.concatenate(ms)
-
-
-def make_ds(X, Y, M, training, batch_size=C.BATCH_SIZE):
-    """Targets are [labels | mask] concatenated; the masked loss and metrics split them again."""
-    target = np.concatenate([Y, M], axis=1)
-    ds = tf.data.Dataset.from_tensor_slices((X, target))
-    if training:
-        ds = ds.shuffle(len(X), seed=C.SEED, reshuffle_each_iteration=True)
-    return (
-        ds.map(lambda x, t: (normalize(x), t), num_parallel_calls=tf.data.AUTOTUNE)
-        .batch(batch_size)
-        .prefetch(tf.data.AUTOTUNE)
-    )
+    def update_state(self, target, pred, sample_weight=None):
+        n = pred.shape[-1]
+        return super().update_state(target[:, :n], pred, sample_weight=target[:, n:])
