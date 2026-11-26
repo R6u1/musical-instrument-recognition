@@ -22,7 +22,7 @@ data/
 # Kept in the repository: instrument_cnn.keras, yamnet_head.keras, yamnet/ (pretrained YAMNet),
 # labels.json, decision_rules.json, split.json, report*.txt, test_report.txt, history.png
 models/features_cache.npz
-models/yamnet_features.npz
+models/yamnet_frames.npz
 models/eval_cache.npz
 models/val_scores.npz
 models/test_scores.npz

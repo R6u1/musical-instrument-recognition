@@ -11,7 +11,7 @@ It recognizes 20 instruments: accordion, banjo, bass, cello, clarinet, cymbals, 
 
 1. The song is split into 10-second blocks.
 2. **CNN:** each 3-second window becomes a log-Mel spectrogram (96 frequency bands), and the CNN gives it one probability per instrument. The probabilities are averaged per block.
-3. **YAMNet:** the audio is resampled to 16 kHz. YAMNet turns every 0.96 s frame into a 1024-value embedding. The mean and maximum of the embeddings in a block go to a dense classifier.
+3. **YAMNet:** the audio is resampled to 16 kHz. YAMNet turns every 0.96 s frame into a 1024-value embedding. A classifier scores each frame of the block and, for each instrument, learns attention weights that decide which frames matter, so an instrument heard only in part of the block still counts. Three such classifiers, trained with different random seeds, are averaged.
 4. The two scores are averaged. An instrument is reported when its score passes its own threshold in at least 20% of the blocks.
 
 Several instruments can be detected at once. OpenMIC clips are labeled for only some of the 20 instruments, so the training loss ignores the missing labels. The YAMNet classifier learns from the annotators' agreement (0 to 1) instead of yes/no labels.
@@ -52,7 +52,7 @@ The output lists each instrument and the share of 10-second blocks it was detect
 ```powershell
 py download_openmic.py   # downloads OpenMIC-2018 (2.6 GB) into data\
 py train.py              # trains the CNN (about 4.5 hours on a 12-thread CPU)
-py train_yamnet.py       # trains the YAMNet classifier (about 12 minutes)
+py train_yamnet.py       # trains the YAMNet classifier (about 15 minutes)
 py evaluate.py           # chooses the thresholds and scores the test split
 ```
 
@@ -67,18 +67,19 @@ On the OpenMIC-2018 test split (5,085 clips):
 | Model | F1 (average per instrument) | Precision | Recall | F1 (all pairs) | ROC AUC |
 |---|---|---|---|---|---|
 | CNN only | 0.73 | 0.74 | 0.80 | 0.77 | 0.86 |
-| YAMNet classifier only | 0.75 | 0.81 | 0.78 | 0.79 | 0.89 |
-| **Combined** | **0.75** | **0.81** | **0.79** | **0.80** | **0.90** |
+| YAMNet classifier only | 0.75 | 0.82 | 0.78 | 0.80 | 0.91 |
+| **Combined** | **0.76** | **0.81** | **0.81** | **0.81** | **0.91** |
 
 F1 per instrument (combined model):
 
 | Instrument | F1 | Instrument | F1 | Instrument | F1 | Instrument | F1 |
 |---|---|---|---|---|---|---|---|
-| guitar | 0.97 | violin | 0.91 | trumpet | 0.75 | ukulele | 0.62 |
-| piano | 0.96 | saxophone | 0.85 | trombone | 0.75 | accordion | 0.52 |
-| synthesizer | 0.96 | cello | 0.82 | banjo | 0.65 | flute | 0.52 |
-| cymbals | 0.94 | mallet perc. | 0.78 | bass | 0.64 | clarinet | 0.46 |
-| drums | 0.93 | voice | 0.93 | mandolin | 0.62 | organ | 0.45 |
+| guitar | 0.97 | violin | 0.92 | trumpet | 0.76 | ukulele | 0.66 |
+| synthesizer | 0.96 | saxophone | 0.84 | trombone | 0.76 | banjo | 0.64 |
+| piano | 0.95 | cello | 0.81 | bass | 0.69 | flute | 0.61 |
+| cymbals | 0.94 | mallet perc. | 0.80 | mandolin | 0.67 | accordion | 0.54 |
+| drums | 0.92 | voice | 0.92 | | | clarinet | 0.46 |
+| | | | | | | organ | 0.36 |
 
 The full report is in `models\test_report.txt`.
 
@@ -87,7 +88,7 @@ The full report is in `models\test_report.txt`.
 - Only the 20 instruments above are recognized. The model does not tell acoustic from electric guitar.
 - Instruments with a similar timbre can still be confused, for example distorted guitar with synthesizer.
 - Instruments mixed quietly in the background (often piano or bass) can be missed, because the thresholds favor precision.
-- Clarinet, organ, flute and accordion are the least reliable.
+- Organ, clarinet and accordion are the least reliable. They are among the instruments with the fewest positive examples in OpenMIC (500 to 610 clips each).
 
 ## License and references
 

@@ -11,7 +11,7 @@ import numpy as np
 
 import config as C
 from features import load_audio, log_mel, normalize, segment
-from yamnet import block_features, frame_embeddings, load_yamnet, to_yamnet_rate
+from yamnet import block_frames, frame_embeddings, load_yamnet, pad_frames, to_yamnet_rate
 
 
 def block_scores(probs, starts, block_s=C.BLOCK_SECONDS):
@@ -57,8 +57,8 @@ class Recognizer:
         Pc, block_starts = block_scores(self.cnn(x, training=False).numpy(), starts, self.block_s)
         if self.yamnet is None:
             return Pc, None, block_starts, duration
-        feats = block_features(frame_embeddings(self.yamnet, wave16k), self.block_s)
-        Py = self.head(feats, training=False).numpy()
+        blocks = block_frames(frame_embeddings(self.yamnet, wave16k), self.block_s)
+        Py = self.head(pad_frames(blocks), training=False).numpy()
         n = min(len(Pc), len(Py))
         return Pc[:n], Py[:n], block_starts[:n], duration
 
