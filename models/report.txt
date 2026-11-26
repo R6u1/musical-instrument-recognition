@@ -1,0 +1,26 @@
+Validation ROC AUC per instrument (3 s windows, annotated entries only)
+
+Instrument             AUC   Pos   Neg
+--------------------------------------
+accordion            0.816   135   549
+banjo                0.833   285   507
+bass                 0.767   198   531
+cello                0.848   279   345
+clarinet             0.705   189   594
+cymbals              0.909   306   204
+drums                0.966   372   228
+flute                0.722   231   474
+guitar               0.943   405   183
+mallet_percussion    0.876   252   369
+mandolin             0.828   273   483
+organ                0.864   249   459
+piano                0.971   369   198
+saxophone            0.822   351   405
+synthesizer          0.955   345   168
+trombone             0.820   288   612
+trumpet              0.860   360   606
+ukulele              0.789   228   540
+violin               0.859   351   315
+voice                0.914   324   225
+--------------------------------------
+mean                 0.853

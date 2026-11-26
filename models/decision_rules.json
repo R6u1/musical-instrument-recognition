@@ -1,0 +1,59 @@
+{
+  "default_rule": "per_class",
+  "aggregate": "mean",
+  "hop": 1.5,
+  "block_seconds": 10.0,
+  "classes": [
+    "accordion",
+    "banjo",
+    "bass",
+    "cello",
+    "clarinet",
+    "cymbals",
+    "drums",
+    "flute",
+    "guitar",
+    "mallet_percussion",
+    "mandolin",
+    "organ",
+    "piano",
+    "saxophone",
+    "synthesizer",
+    "trombone",
+    "trumpet",
+    "ukulele",
+    "violin",
+    "voice"
+  ],
+  "rules": {
+    "per_class": {
+      "thresholds": {
+        "accordion": 0.36,
+        "banjo": 0.32,
+        "bass": 0.3,
+        "cello": 0.28,
+        "clarinet": 0.26,
+        "cymbals": 0.28,
+        "drums": 0.46,
+        "flute": 0.28,
+        "guitar": 0.34,
+        "mallet_percussion": 0.44,
+        "mandolin": 0.42,
+        "organ": 0.38,
+        "piano": 0.36,
+        "saxophone": 0.46,
+        "synthesizer": 0.46,
+        "trombone": 0.3,
+        "trumpet": 0.32,
+        "ukulele": 0.38,
+        "violin": 0.48,
+        "voice": 0.7
+      }
+    }
+  },
+  "test": {
+    "macro_f1": 0.7448369633721337,
+    "micro_f1": 0.7726655018443022,
+    "macro_auc": 0.863015296389378
+  }
+}

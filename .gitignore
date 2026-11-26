@@ -1,0 +1,34 @@
+# Python
+__pycache__/
+*.py[cod]
+
+# Virtual environment (recreate with: pip install -r requirements.txt)
+.venv/
+venv/
+
+# IDE / OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Dataset (download with: py download_openmic.py)
+data/
+*.tgz
+*.zip
+
+# Large or regenerated files in models/
+# Kept in the repository: instrument_cnn.keras, labels.json, decision_rules.json,
+# split.json, report.txt, test_report.txt, history.png
+models/features_cache.npz
+models/val_scores.npz
+models/test_scores.npz
+models/train_log.txt
+
+# Smoke test output (make_synthetic_data.py)
+models_demo/
+
+# Your own audio files (usually copyrighted) and generated timeline images
+test_songs/
+results/
