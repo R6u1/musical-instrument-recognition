@@ -1,0 +1,26 @@
+YAMNet classifier: validation ROC AUC per instrument (10 s clips, annotated entries only)
+
+Instrument             AUC
+--------------------------
+accordion            0.923
+banjo                0.884
+bass                 0.832
+cello                0.910
+clarinet             0.784
+cymbals              0.948
+drums                0.972
+flute                0.829
+guitar               0.980
+mallet_percussion    0.941
+mandolin             0.852
+organ                0.889
+piano                0.990
+saxophone            0.910
+synthesizer          0.968
+trombone             0.864
+trumpet              0.915
+ukulele              0.834
+violin               0.934
+voice                0.971
+--------------------------
+mean                 0.906

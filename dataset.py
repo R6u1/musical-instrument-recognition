@@ -33,9 +33,10 @@ def _read_keys(path):
 def load_openmic(data_dir):
     """Return (classes, audio, labels, train_keys, test_keys).
 
-    labels[key] = (y, mask): y[j] = 1 if instrument j is present, mask[j] = 1 if instrument j
-    was annotated for that clip. Most clips are annotated for only a few of the 20 instruments,
-    so unannotated entries must be ignored by the loss and the metrics.
+    labels[key] = (y, mask, relevance): y[j] = 1 if instrument j is present, mask[j] = 1 if
+    instrument j was annotated for that clip, relevance[j] = the annotators' agreement (0-1).
+    Most clips are annotated for only a few of the 20 instruments, so unannotated entries must
+    be ignored by the loss and the metrics.
     """
     root = find_root(data_dir)
     with open(os.path.join(root, "class-map.json"), encoding="utf-8") as f:
@@ -54,10 +55,11 @@ def load_openmic(data_dir):
         for row in csv.DictReader(f):
             key = row["sample_key"]
             if key not in labels:
-                labels[key] = (np.zeros(n, np.float32), np.zeros(n, np.float32))
-            y, m = labels[key]
+                labels[key] = tuple(np.zeros(n, np.float32) for _ in range(3))
+            y, m, rel = labels[key]
             j = cmap[row["instrument"]]
-            y[j] = float(float(row["relevance"]) >= C.LABEL_THRESHOLD)
+            rel[j] = float(row["relevance"])
+            y[j] = float(rel[j] >= C.LABEL_THRESHOLD)
             m[j] = 1.0
 
     parts = os.path.join(root, "partitions")
@@ -94,7 +96,7 @@ def build_arrays(keys, audio, labels, max_per_file=C.MAX_SEGMENTS_PER_FILE, work
         for key, x in tqdm(ex.map(work, keys), total=len(keys), desc="Extracting features"):
             if x is None:
                 continue
-            y, m = labels[key]
+            y, m, _ = labels[key]
             xs.append(x)
             ys.append(np.repeat(y[None], len(x), 0))
             ms.append(np.repeat(m[None], len(x), 0))

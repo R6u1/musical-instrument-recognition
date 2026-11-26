@@ -110,7 +110,7 @@ def main():
     print("\n" + report)
     with open(os.path.join(args.out_dir, "report.txt"), "w", encoding="utf-8") as f:
         f.write(report + "\n")
-    print(f"\nModel saved to {best_path}. Next: py evaluate.py --model_dir {args.out_dir}")
+    print(f"\nModel saved to {best_path}. Next: py train_yamnet.py, then py evaluate.py")
 
 
 if __name__ == "__main__":
